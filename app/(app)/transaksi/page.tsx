@@ -2,6 +2,7 @@ import { ShoppingCart } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import TransaksiForm, { type CustomerOpt, type DiscountOpt, type UnitOpt } from '@/components/transaksi/TransaksiForm'
+import { ambilDaftarSeri } from '@/lib/seri-data'
 import StokForm, { type UnitOption } from '@/components/stok/StokForm'
 
 type UnitRow = {
@@ -16,6 +17,7 @@ export default async function TransaksiPage() {
   await requireRole(['owner', 'admin'])
   const supabase = await createClient()
 
+  const daftarSeri = await ambilDaftarSeri()
   const [custRes, unitRes, discRes] = await Promise.all([
     supabase.from('customers').select('id, name').eq('is_active', true).order('name'),
     supabase.from('product_units').select('id, unit_name, base_qty_multiplier, sell_price, products(id, name, base_unit, current_stock, is_active)'),
@@ -59,7 +61,7 @@ export default async function TransaksiPage() {
         {customers.length === 0 || units.length === 0 ? (
           <p className="text-[14px] text-secondary">Data pelanggan atau produk belum tersedia di database.</p>
         ) : (
-          <TransaksiForm customers={customers} units={units} discounts={discounts} />
+          <TransaksiForm customers={customers} units={units} discounts={discounts} daftarSeri={daftarSeri} />
         )}
       </section>
 

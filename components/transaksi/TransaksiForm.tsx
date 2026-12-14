@@ -5,6 +5,8 @@ import { Loader2, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { buatTransaksiAction } from '@/app/actions/transaksi'
 import { calculateLineItem } from '@/lib/utils/pricing'
 import { rupiah } from '@/lib/format'
+import InputSeri from '@/components/transaksi/InputSeri'
+import type { InfoSeri } from '@/lib/seri'
 import type { AksiHasil } from '@/lib/types'
 import { btnPrimary, GalatField, inputCls, labelCls, Pesan } from '@/components/ui'
 
@@ -27,15 +29,18 @@ export default function TransaksiForm({
   customers,
   units,
   discounts,
+  daftarSeri,
 }: {
   customers: CustomerOpt[]
   units: UnitOpt[]
   discounts: DiscountOpt[]
+  daftarSeri: InfoSeri[]
 }) {
   const [jenis, setJenis] = useState<'penjualan' | 'sampel'>('penjualan')
   const [customerId, setCustomerId] = useState('')
   const [saluran, setSaluran] = useState<'online' | 'offline'>('offline')
   const [catatan, setCatatan] = useState('')
+  const [series, setSeries] = useState('')
   const [rows, setRows] = useState<Row[]>([{ key: 1, unitId: '', qty: '1' }])
   const [nextKey, setNextKey] = useState(2)
   const [hasil, setHasil] = useState<AksiHasil | null>(null)
@@ -79,6 +84,7 @@ export default function TransaksiForm({
         jenis_transaksi: jenis,
         saluran: jenis === 'sampel' ? null : saluran,
         catatan_saluran: catatan || undefined,
+        series,
         items: rows
           .filter((r) => r.unitId)
           .map((r) => ({ product_unit_id: r.unitId, qty: Math.floor(Number(r.qty) || 0) })),
@@ -126,9 +132,7 @@ export default function TransaksiForm({
               <label className={labelCls}>Catatan saluran (opsional)</label>
               <input type="text" className={inputCls} placeholder="mis. Shopee, WhatsApp" value={catatan} onChange={(e) => setCatatan(e.target.value)} disabled={pending} />
             </div>
-            <p className="md:col-span-2 text-[13px] text-secondary border-l-4 border-accent bg-page px-3 py-2">
-              Invoice dan faktur dibuat otomatis untuk setiap penjualan, lengkap dengan PDF-nya di menu Arsip.
-            </p>
+            <InputSeri value={series} onChange={setSeries} daftarSeri={daftarSeri} disabled={pending} errors={hasil?.errors?.series} />
           </>
         )}
       </div>

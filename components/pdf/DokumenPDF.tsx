@@ -162,10 +162,10 @@ export default function DokumenPDF({ data }: { data: DokumenPdfData }) {
   const sel = (lebar: number, extra = {}) => ({ width: lebar, marginRight: GAP, ...extra })
 
   // kotak info: ukuran huruf mengecil otomatis bila isinya panjang agar tidak meluap
-  const jumlahHuruf = `${judul} # ${data.nomor}`.length + tglPanjang(data.tanggal).length + data.produkLabel.length + 19
+  const jumlahHuruf = data.nomor.length + tglPanjang(data.tanggal).length + data.produkLabel.length + 19
   const ukuranInfo = (jumlahHuruf > 82 ? 8.6 : jumlahHuruf > 72 ? 9.6 : jumlahHuruf > 64 ? 10.6 : 11.6) * skala
   const cellInfo = [
-    { teks: `${judul} # ${data.nomor}`, bobot: `${judul} # ${data.nomor}`.length },
+    { teks: data.nomor, bobot: data.nomor.length },
     { teks: `DATE :  ${tglPanjang(data.tanggal)}`, bobot: tglPanjang(data.tanggal).length + 8 },
     { teks: `PRODUCT :  ${data.produkLabel}`, bobot: data.produkLabel.length + 11 },
   ]

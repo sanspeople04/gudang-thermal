@@ -3,11 +3,14 @@ import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import FormPengaturan from '@/components/pengaturan/FormPengaturan'
 import UnggahGambar from '@/components/pengaturan/UnggahGambar'
+import NomorSeri from '@/components/pengaturan/NomorSeri'
+import { ambilDaftarSeri } from '@/lib/seri-data'
 
 export default async function PengaturanPage() {
   await requireRole(['owner'])
   const supabase = await createClient()
   const { data: u } = await supabase.from('business_settings').select('*').eq('id', 1).maybeSingle()
+  const daftarSeri = await ambilDaftarSeri()
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
@@ -24,6 +27,15 @@ export default async function PengaturanPage() {
             signer_name: u?.signer_name ?? '', payment_terms_days: u?.payment_terms_days ?? 7, doc_footer_note: u?.doc_footer_note ?? '',
           }}
         />
+      </section>
+
+      <section className="bg-surface border border-divider p-4 md:p-6 flex flex-col gap-3">
+        <h3 className="font-condensed uppercase text-[14px] tracking-wider border-b-2 border-primary pb-2">Penomoran dokumen</h3>
+        <p className="text-[13px] text-secondary">
+          Nama seri diketik pada form Stok Keluar, misalnya JAGAT atau SPPG, lalu menjadi bagian nomor: INV-JAGAT-0054 dan FKT-JAGAT-0054 (satu penjualan memakai nomor urut yang sama).
+          Seri baru otomatis mulai dari 1. Di sini Anda bisa melanjutkan dari nomor yang sedang berjalan, menambah seri, atau mereset suatu seri ke 1.
+        </p>
+        <NomorSeri daftarSeri={daftarSeri} />
       </section>
 
       <section className="bg-surface border border-divider p-4 md:p-6 flex flex-col gap-4">

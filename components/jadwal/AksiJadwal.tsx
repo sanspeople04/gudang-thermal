@@ -4,12 +4,15 @@ import { useState, useTransition } from 'react'
 import { Loader2 } from 'lucide-react'
 import { batalJadwalAction, prosesJadwalAction } from '@/app/actions/jadwal'
 import { btnPrimary, inputCls, labelCls } from '@/components/ui'
+import InputSeri from '@/components/transaksi/InputSeri'
+import type { InfoSeri } from '@/lib/seri'
 
-export default function AksiJadwal({ id }: { id: string }) {
+export default function AksiJadwal({ id, daftarSeri }: { id: string; daftarSeri: InfoSeri[] }) {
   const [buka, setBuka] = useState(false)
   const [konfirmBatal, setKonfirmBatal] = useState(false)
   const [saluran, setSaluran] = useState<'online' | 'offline'>('offline')
   const [catatan, setCatatan] = useState('')
+  const [series, setSeries] = useState('')
   const [pesan, setPesan] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
@@ -17,7 +20,7 @@ export default function AksiJadwal({ id }: { id: string }) {
     setPesan(null)
     startTransition(async () => {
       // sukses = server redirect ke Arsip; kode di bawah hanya jalan jika gagal
-      const r = await prosesJadwalAction({ id, saluran, catatan: catatan || undefined })
+      const r = await prosesJadwalAction({ id, saluran, catatan: catatan || undefined, series })
       if (r && !r.ok) setPesan(r.message)
     })
   }
@@ -56,6 +59,7 @@ export default function AksiJadwal({ id }: { id: string }) {
               <option value="online">Online</option>
             </select>
           </div>
+          <InputSeri value={series} onChange={setSeries} daftarSeri={daftarSeri} disabled={pending} ringkas />
           <input className={inputCls} placeholder="Catatan saluran (opsional)" value={catatan} onChange={(e) => setCatatan(e.target.value)} disabled={pending} maxLength={200} />
           <button className={`${btnPrimary} flex items-center justify-center gap-2`} onClick={proses} disabled={pending}>
             {pending && <Loader2 size={16} className="animate-spin" />} Proses dan kurangi stok

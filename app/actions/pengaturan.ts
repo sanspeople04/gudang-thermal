@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { assertRole } from '@/lib/auth'
+import { MAKS_SERI, MIN_SERI, normalisasiSeri, seriValid } from '@/lib/seri'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { AksiHasil } from '@/lib/types'
@@ -100,4 +101,40 @@ export async function hapusGambarAction(input: unknown): Promise<AksiHasil> {
 
   revalidatePath('/pengaturan')
   return { ok: true, message: p.data.jenis === 'logo' ? 'Logo dihapus.' : 'Cap dihapus.' }
+}
+
+const aturSchema = z.object({
+  name: z.string().trim().refine((v) => seriValid(normalisasiSeri(v)), { message: `Nama seri harus ${MIN_SERI} sampai ${MAKS_SERI} huruf atau angka` }),
+  next: z.number({ error: 'Nomor wajib diisi' }).int('Nomor harus bilangan bulat').min(1, 'Nomor minimal 1').max(99999999, 'Nomor terlalu besar'),
+})
+const resetSchema = z.object({
+  name: z.string().trim().refine((v) => seriValid(normalisasiSeri(v)), { message: 'Nama seri tidak valid' }),
+})
+
+/** Mengatur nomor berikutnya suatu seri, sekaligus menambah seri baru (hanya owner). Aturan keamanan nomor ada di database. */
+export async function aturNomorSeriAction(input: unknown): Promise<AksiHasil> {
+  if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh mengatur nomor dokumen.' }
+  const p = aturSchema.safeParse(input)
+  if (!p.success) return { ok: false, message: 'Periksa kembali isian.', errors: z.flattenError(p.error).fieldErrors }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_series_next_number', { p_series: normalisasiSeri(p.data.name), p_next: p.data.next })
+  if (error) return { ok: false, message: error.message }
+
+  revalidatePath('/', 'layout')
+  return { ok: true, message: 'Nomor berikutnya disimpan.' }
+}
+
+/** Reset suatu seri: nomor berikutnya kembali ke 1 (hanya owner). Dokumen lama tidak dihapus. */
+export async function resetSeriAction(input: unknown): Promise<AksiHasil> {
+  if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh mereset nomor dokumen.' }
+  const p = resetSchema.safeParse(input)
+  if (!p.success) return { ok: false, message: 'Nama seri tidak valid.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('reset_series', { p_series: normalisasiSeri(p.data.name) })
+  if (error) return { ok: false, message: error.message }
+
+  revalidatePath('/', 'layout')
+  return { ok: true, message: 'Seri direset. Nomor berikutnya kembali ke 0001.' }
 }

@@ -2,6 +2,7 @@ import { Calendar } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { hariIniJakarta, tanggal } from '@/lib/format'
+import { ambilDaftarSeri } from '@/lib/seri-data'
 import FormJadwal from '@/components/jadwal/FormJadwal'
 import AksiJadwal from '@/components/jadwal/AksiJadwal'
 import { Tabel, Baris, Sel, Kosong } from '@/components/tabel'
@@ -32,6 +33,7 @@ export default async function JadwalPage() {
   const supabase = await createClient()
   const hariIni = hariIniJakarta()
 
+  const daftarSeri = await ambilDaftarSeri()
   const [custRes, unitRes, aktifRes, riwayatRes] = await Promise.all([
     supabase.from('customers').select('id, name').eq('is_active', true).order('name'),
     supabase.from('product_units').select('id, unit_name, products(name, is_active)'),
@@ -76,7 +78,7 @@ export default async function JadwalPage() {
                 </p>
               </div>
               <Items o={o} />
-              <div className="mt-3"><AksiJadwal id={o.id} /></div>
+              <div className="mt-3"><AksiJadwal id={o.id} daftarSeri={daftarSeri} /></div>
             </div>
           )
         })}

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { assertRole } from '@/lib/auth'
+import { MAKS_SERI, MIN_SERI, normalisasiSeri, seriValid } from '@/lib/seri'
 import { createClient } from '@/lib/supabase/server'
 import { buatPdfDokumen } from '@/lib/pdf/generate'
 import type { AksiHasil } from '@/lib/types'
@@ -36,6 +37,7 @@ const prosesSchema = z.object({
   id: z.guid(),
   saluran: z.enum(['online', 'offline'], { error: 'Pilih saluran' }),
   catatan: z.string().trim().max(200).optional(),
+  series: z.string().trim().refine((v) => seriValid(normalisasiSeri(v)), { message: `Isi nama seri dokumen (${MIN_SERI} sampai ${MAKS_SERI} huruf atau angka)` }),
 })
 
 /** Proses jadwal = membuat penjualan (stok berkurang), status 'dikirim', invoice + faktur dibuat otomatis beserta PDF-nya. */
@@ -46,7 +48,7 @@ export async function prosesJadwalAction(input: unknown): Promise<AksiHasil> {
 
   const supabase = await createClient()
   const { data: saleId, error } = await supabase.rpc('process_scheduled_order', {
-    p_order_id: p.data.id, p_saluran: p.data.saluran, p_catatan: p.data.catatan || null,
+    p_order_id: p.data.id, p_saluran: p.data.saluran, p_catatan: p.data.catatan || null, p_series: normalisasiSeri(p.data.series),
   })
   if (error) return { ok: false, message: error.message }
 

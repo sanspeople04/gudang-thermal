@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { assertRole } from '@/lib/auth'
+import { normalisasiSeri } from '@/lib/seri'
 import { createClient } from '@/lib/supabase/server'
 import { createSaleSchema } from '@/lib/validations/sales'
 import { buatPdfDokumen } from '@/lib/pdf/generate'
@@ -34,6 +35,7 @@ export async function buatTransaksiAction(input: unknown): Promise<AksiHasil> {
     p_saluran: d.jenis_transaksi === 'sampel' ? null : d.saluran,
     p_catatan: d.catatan_saluran?.trim() || null,
     p_items: d.items.map((i) => ({ product_unit_id: i.product_unit_id, qty: i.qty })),
+    p_series: d.jenis_transaksi === 'penjualan' ? normalisasiSeri(d.series) : null,
   })
 
   if (error) return { ok: false, message: error.message }

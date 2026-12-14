@@ -111,7 +111,7 @@ export async function buatPdfDokumen(documentId: string): Promise<Hasil> {
 
     const buffer = await renderToBuffer(DokumenPDF({ data }) as ReactElement<DocumentProps>)
 
-    const lokasi = `${doc.date.slice(0, 4)}/${doc.doc_number.replace(/\//g, '-')}.pdf`
+    const lokasi = `${doc.date.slice(0, 4)}/${doc.doc_number.replace(/\//g, '-')}-${doc.id.slice(0, 8)}.pdf`
     const { error: upErr } = await admin.storage
       .from('documents')
       .upload(lokasi, buffer, { contentType: 'application/pdf', upsert: true })
