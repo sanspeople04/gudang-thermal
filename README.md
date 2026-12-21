@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Gudang Thermal — Sistem Inventaris, POS & Laporan Keuangan
 
-## Getting Started
+Aplikasi manajemen gudang, transaksi keluar/masuk, jadwal kirim, invoice & faktur PDF otomatis, kirim WhatsApp (Fonnte), stock opname, kartu stok, dan laporan laba rugi.
 
-First, run the development server:
+## Urutan Pemasangan & Mengosongkan Data (Siap Pakai)
 
+### 1. Jalankan SQL di Supabase SQL Editor
+Buka **Supabase -> SQL Editor -> New query**:
+1. Jalankan **`supabase/tahap9.sql`** (mengupgrade database yang sudah punya `tahap3` s/d `tahap8`).
+   > Jika membuat database Supabase **benar-benar baru dari nol**, jalankan berurutan: `schema_awal.sql` -> `tahap3.sql` -> `tahap4.sql` -> `tahap5.sql` -> `tahap6.sql` -> `tahap7.sql` -> `tahap8.sql` -> `tahap9.sql`.
+2. Jalankan **`supabase/reset_data_bersih.sql`** untuk menghapus seluruh data uji coba (laporan, transaksi, dokumen, riwayat stok, jadwal, biaya, produk & pelanggan dummy) sehingga aplikasi mulai bersih dari 0, **tanpa menghapus akun login (`profiles`) dan pengaturan usaha (`business_settings`)**.
+3. (Opsional) Hapus file PDF lama di **Supabase -> Storage -> bucket `documents`**.
+
+### 2. Ekstrak Kode
+- Ekstrak isi file ZIP ini menimpa folder proyek lokal Anda (agar `assets/fonts/*.ttf`, `app/favicon.ico`, `.env.local`, dan `node_modules` tetap terjaga).
+- Hapus 2 file lama yang sudah tidak dipakai jika masih ada di folder proyek Anda:
+  - `components/pdf/invoicepdf.tsx`
+  - `app/api/laporan/csv/route.ts`
+
+### 3. Jalankan Lokal / Deploy ke Vercel
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Untuk deploy produksi, commit & push ke GitHub (Vercel akan build otomatis).

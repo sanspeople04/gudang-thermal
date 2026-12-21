@@ -20,6 +20,47 @@ export type KeuanganMentah = {
   produk: { nama: string; omzet: number; hpp: number }[]
 }
 
+export type DashboardRingkasan = {
+  bulan_ini: {
+    omzet: number
+    transaksi: number
+    piutang_total: number
+    piutang_jumlah: number
+    jatuh_tempo_jumlah: number
+  }
+  tren: { ym: string; online: number; offline: number }[]
+  piutang: {
+    id: string
+    doc_number: string
+    date: string
+    due_date: string | null
+    is_overdue: boolean
+    customer_name: string | null
+    total: number
+    status: string
+  }[]
+}
+
+export type KartuStokBaris = {
+  id: string
+  created_at: string
+  reason: string
+  qty_change: number
+  saldo: number
+  unit_cost: number | null
+  note: string | null
+  sale_id: string | null
+  voided_at: string | null
+  void_reason: string | null
+  reverses_id: string | null
+  actor: string | null
+}
+
+export type KartuStok = {
+  jumlah: number
+  baris: KartuStokBaris[]
+}
+
 /** Rumus laba (Opsi B) dan arus kas, dihitung dari angka mentah database. */
 export function hitungLaba(t: {
   omzet: number; hpp: number; biaya_sampel: number
@@ -65,4 +106,22 @@ export async function ambilRincian(dari: string | null, sampai: string | null, o
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('laporan_rincian', { p_from: dari, p_to: sampai, p_offset: offset, p_limit: limit })
   return { rincian: (data as Rincian | null) ?? null, error: error?.message ?? null }
+}
+
+/** Ringkasan dashboard (agregasi langsung di PostgreSQL, bebas batas 1.000 baris). */
+export async function ambilDashboardRingkasan() {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('dashboard_ringkasan')
+  return { data: (data as DashboardRingkasan | null) ?? null, error: error?.message ?? null }
+}
+
+/** Kartu stok per produk lengkap dengan saldo berjalan. */
+export async function ambilKartuStok(productId: string, limit = 30, offset = 0) {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('kartu_stok_produk', {
+    p_product_id: productId,
+    p_limit: limit,
+    p_offset: offset,
+  })
+  return { data: (data as KartuStok | null) ?? null, error: error?.message ?? null }
 }

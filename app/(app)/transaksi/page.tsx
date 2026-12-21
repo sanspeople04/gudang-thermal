@@ -1,7 +1,7 @@
 import { ShoppingCart } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import TransaksiForm, { type CustomerOpt, type DiscountOpt, type UnitOpt } from '@/components/transaksi/TransaksiForm'
+import TransaksiForm, { type CustomerOpt, type UnitOpt } from '@/components/transaksi/TransaksiForm'
 import { ambilDaftarSeri } from '@/lib/seri-data'
 import StokForm, { type UnitOption } from '@/components/stok/StokForm'
 
@@ -10,18 +10,21 @@ type UnitRow = {
   unit_name: string
   base_qty_multiplier: number
   sell_price: number
+  is_active: boolean
   products: { id: string; name: string; base_unit: string; current_stock: number; is_active: boolean } | null
 }
 
 export default async function TransaksiPage() {
-  await requireRole(['owner', 'admin'])
+  const user = await requireRole(['owner', 'admin'])
   const supabase = await createClient()
 
-  const daftarSeri = await ambilDaftarSeri()
-  const [custRes, unitRes, discRes] = await Promise.all([
+  const [daftarSeri, custRes, unitRes] = await Promise.all([
+    ambilDaftarSeri(),
     supabase.from('customers').select('id, name').eq('is_active', true).order('name'),
-    supabase.from('product_units').select('id, unit_name, base_qty_multiplier, sell_price, products(id, name, base_unit, current_stock, is_active)'),
-    supabase.from('customer_product_discounts').select('customer_id, product_unit_id, discount_amount'),
+    supabase
+      .from('product_units')
+      .select('id, unit_name, base_qty_multiplier, sell_price, is_active, products(id, name, base_unit, current_stock, is_active)')
+      .eq('is_active', true),
   ])
 
   const customers = (custRes.data ?? []) as CustomerOpt[]
@@ -41,10 +44,6 @@ export default async function TransaksiPage() {
     }))
     .sort((a, b) => a.productName.localeCompare(b.productName))
 
-  const discounts: DiscountOpt[] = ((discRes.data ?? []) as { customer_id: string; product_unit_id: string; discount_amount: number }[]).map(
-    (d) => ({ customer_id: d.customer_id, product_unit_id: d.product_unit_id, amount: d.discount_amount })
-  )
-
   const rusakUnits: UnitOption[] = units.map((u) => ({ id: u.id, label: `${u.productName} — ${u.unitName}`, baseUnit: u.baseUnit }))
 
   return (
@@ -59,16 +58,16 @@ export default async function TransaksiPage() {
       <section className="bg-surface border border-divider p-4 md:p-6">
         <h3 className="font-condensed uppercase text-[14px] tracking-wider border-b-2 border-primary pb-2 mb-4">Input transaksi keluar</h3>
         {customers.length === 0 || units.length === 0 ? (
-          <p className="text-[14px] text-secondary">Data pelanggan atau produk belum tersedia di database.</p>
+          <p className="text-[14px] text-secondary">Data pelanggan atau produk aktif belum tersedia. Tambahkan di menu Pelanggan dan Produk.</p>
         ) : (
-          <TransaksiForm customers={customers} units={units} discounts={discounts} daftarSeri={daftarSeri} />
+          <TransaksiForm customers={customers} units={units} daftarSeri={daftarSeri} isOwner={user.role === 'owner'} />
         )}
       </section>
 
       <section className="bg-surface border border-divider p-4 md:p-6">
         <h3 className="font-condensed uppercase text-[14px] tracking-wider border-b-2 border-primary pb-2 mb-4">Catat barang rusak</h3>
         {rusakUnits.length === 0 ? (
-          <p className="text-[14px] text-secondary">Belum ada produk.</p>
+          <p className="text-[14px] text-secondary">Belum ada produk aktif.</p>
         ) : (
           <StokForm units={rusakUnits} reasons={[{ value: 'rusak', label: 'Rusak' }]} submitLabel="Simpan barang rusak" noteLabel="Keterangan (opsional)" />
         )}

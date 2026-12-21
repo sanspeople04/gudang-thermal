@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { AksiHasil } from '@/lib/types'
 
-const MAKS_GAMBAR = 800 * 1024 // 800 KB (batas bawaan Next untuk satu server action adalah 1 MB)
+const MAKS_GAMBAR = 800 * 1024
 
 const emailOpsional = z
   .string()
@@ -29,7 +29,7 @@ const schema = z.object({
   doc_footer_note: z.string().trim().max(300, 'Catatan maksimal 300 karakter').optional(),
 })
 
-/** Menyimpan data teks pengaturan usaha. Gambar (logo dan cap) diunggah lewat unggahGambarAction. */
+/** Menyimpan data teks pengaturan usaha (pakai upsert agar aman di database baru yang masih kosong). */
 export async function simpanPengaturanAction(formData: FormData): Promise<AksiHasil> {
   if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh mengubah pengaturan.' }
 
@@ -37,6 +37,7 @@ export async function simpanPengaturanAction(formData: FormData): Promise<AksiHa
   if (!p.success) return { ok: false, message: 'Periksa kembali isian form.', errors: z.flattenError(p.error).fieldErrors }
 
   const patch = {
+    id: 1,
     ...p.data,
     email: p.data.email || null,
     signer_name: p.data.signer_name || null,
@@ -44,14 +45,15 @@ export async function simpanPengaturanAction(formData: FormData): Promise<AksiHa
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.from('business_settings').update(patch).eq('id', 1)
+  const { error } = await supabase.from('business_settings').upsert(patch, { onConflict: 'id' })
   if (error) return { ok: false, message: error.message }
 
   revalidatePath('/pengaturan')
+  revalidatePath('/dashboard')
   return { ok: true, message: 'Pengaturan disimpan. Berlaku untuk dokumen yang dibuat setelah ini.' }
 }
 
-/** Unggah logo atau cap + tanda tangan (PNG/JPG, maksimal 800 KB). Disimpan di bucket privat business-assets. */
+/** Unggah logo atau cap + tanda tangan (PNG/JPG, maksimal 800 KB). */
 export async function unggahGambarAction(formData: FormData): Promise<AksiHasil> {
   if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh mengubah pengaturan.' }
 
@@ -68,7 +70,6 @@ export async function unggahGambarAction(formData: FormData): Promise<AksiHasil>
   const lokasi = `${folder}/${folder}.${ext}`
 
   const admin = createAdminClient()
-  // hapus versi dengan ekstensi lain agar tidak menumpuk
   await admin.storage.from('business-assets').remove([`${folder}/${folder}.${ext === 'png' ? 'jpg' : 'png'}`])
   const { error: upErr } = await admin.storage
     .from('business-assets')
@@ -86,32 +87,42 @@ export async function unggahGambarAction(formData: FormData): Promise<AksiHasil>
   return { ok: true, message: jenis === 'logo' ? 'Logo diperbarui.' : 'Cap dan tanda tangan diperbarui.' }
 }
 
-/** Menghapus logo atau cap dari pengaturan (dokumen berikutnya dibuat tanpa gambar itu). */
+/** Menghapus logo atau cap dari pengaturan beserta file fisiknya di Storage. */
 export async function hapusGambarAction(input: unknown): Promise<AksiHasil> {
   if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh mengubah pengaturan.' }
   const p = z.object({ jenis: z.enum(['logo', 'cap']) }).safeParse(input)
   if (!p.success) return { ok: false, message: 'Jenis gambar tidak dikenal.' }
 
   const supabase = await createClient()
+  const col = p.data.jenis === 'logo' ? 'logo_path' : 'stamp_path'
+  const { data: cur } = await supabase.from('business_settings').select(col).eq('id', 1).maybeSingle()
+  const pathLama = (cur as Record<string, string | null> | null)?.[col] ?? null
+
   const { error } = await supabase
     .from('business_settings')
     .update(p.data.jenis === 'logo' ? { logo_path: null } : { stamp_path: null })
     .eq('id', 1)
   if (error) return { ok: false, message: error.message }
 
+  if (pathLama) {
+    const admin = createAdminClient()
+    await admin.storage.from('business-assets').remove([pathLama])
+  }
+
   revalidatePath('/pengaturan')
   return { ok: true, message: p.data.jenis === 'logo' ? 'Logo dihapus.' : 'Cap dihapus.' }
 }
 
 const aturSchema = z.object({
-  name: z.string().trim().refine((v) => seriValid(normalisasiSeri(v)), { message: `Nama seri harus ${MIN_SERI} sampai ${MAKS_SERI} huruf atau angka` }),
+  name: z.string().trim().refine((v) => seriValid(normalisasiSeri(v)), {
+    message: `Nama seri harus ${MIN_SERI} sampai ${MAKS_SERI} huruf atau angka`,
+  }),
   next: z.number({ error: 'Nomor wajib diisi' }).int('Nomor harus bilangan bulat').min(1, 'Nomor minimal 1').max(99999999, 'Nomor terlalu besar'),
 })
-const resetSchema = z.object({
+const namaSeriSchema = z.object({
   name: z.string().trim().refine((v) => seriValid(normalisasiSeri(v)), { message: 'Nama seri tidak valid' }),
 })
 
-/** Mengatur nomor berikutnya suatu seri, sekaligus menambah seri baru (hanya owner). Aturan keamanan nomor ada di database. */
 export async function aturNomorSeriAction(input: unknown): Promise<AksiHasil> {
   if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh mengatur nomor dokumen.' }
   const p = aturSchema.safeParse(input)
@@ -125,10 +136,9 @@ export async function aturNomorSeriAction(input: unknown): Promise<AksiHasil> {
   return { ok: true, message: 'Nomor berikutnya disimpan.' }
 }
 
-/** Reset suatu seri: nomor berikutnya kembali ke 1 (hanya owner). Dokumen lama tidak dihapus. */
 export async function resetSeriAction(input: unknown): Promise<AksiHasil> {
   if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh mereset nomor dokumen.' }
-  const p = resetSchema.safeParse(input)
+  const p = namaSeriSchema.safeParse(input)
   if (!p.success) return { ok: false, message: 'Nama seri tidak valid.' }
 
   const supabase = await createClient()
@@ -137,4 +147,18 @@ export async function resetSeriAction(input: unknown): Promise<AksiHasil> {
 
   revalidatePath('/', 'layout')
   return { ok: true, message: 'Seri direset. Nomor berikutnya kembali ke 0001.' }
+}
+
+/** Hapus seri yang belum pernah dipakai (mis. salah ketik). */
+export async function hapusSeriAction(input: unknown): Promise<AksiHasil> {
+  if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh menghapus seri dokumen.' }
+  const p = namaSeriSchema.safeParse(input)
+  if (!p.success) return { ok: false, message: 'Nama seri tidak valid.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('delete_series', { p_series: normalisasiSeri(p.data.name) })
+  if (error) return { ok: false, message: error.message }
+
+  revalidatePath('/', 'layout')
+  return { ok: true, message: 'Seri dihapus.' }
 }

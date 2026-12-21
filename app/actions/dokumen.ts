@@ -11,9 +11,10 @@ const schema = z.object({
   id: z.guid(),
   status: z.enum(['terkirim', 'lunas', 'dibatalkan']),
   reason: z.string().trim().max(200).optional(),
+  payment_method: z.enum(['transfer', 'tunai', 'qris', 'lainnya']).optional(),
 })
 
-/** Aturan role ditegakkan di database (set_document_status). Di sini hanya validasi awal. */
+/** Aturan role & sinkronisasi pasangan INV+FKT ditegakkan di database (set_document_status). */
 export async function ubahStatusDokumenAction(input: unknown): Promise<AksiHasil> {
   const user = await assertRole(['owner', 'admin'])
   if (!user) return { ok: false, message: 'Sesi berakhir atau akun tidak punya akses.' }
@@ -29,10 +30,12 @@ export async function ubahStatusDokumenAction(input: unknown): Promise<AksiHasil
     p_id: parsed.data.id,
     p_status: parsed.data.status,
     p_reason: parsed.data.reason || null,
+    p_payment_method: parsed.data.status === 'lunas' ? (parsed.data.payment_method ?? 'transfer') : null,
   })
   if (error) return { ok: false, message: error.message }
 
   revalidatePath('/arsip')
+  revalidatePath('/dashboard')
   return { ok: true, message: 'Status dokumen diperbarui.' }
 }
 
@@ -44,7 +47,6 @@ export async function buatUlangPdfAction(input: unknown): Promise<AksiHasil> {
   const p = z.object({ id: z.guid() }).safeParse(input)
   if (!p.success) return { ok: false, message: 'Data tidak valid.' }
 
-  // cek lewat klien pengguna (RLS) bahwa dokumen memang ada dan belum final
   const supabase = await createClient()
   const { data: doc } = await supabase.from('documents').select('status').eq('id', p.data.id).maybeSingle()
   if (!doc) return { ok: false, message: 'Dokumen tidak ditemukan.' }

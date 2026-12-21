@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { Loader2 } from 'lucide-react'
 import { catatStokAction } from '@/app/actions/stok'
 import type { AksiHasil } from '@/lib/types'
 import { btnPrimary, GalatField, inputCls, labelCls, Pesan } from '@/components/ui'
+import SearchSelect from '@/components/SearchSelect'
 
 export type UnitOption = { id: string; label: string; baseUnit: string }
 export type ReasonOption = { value: 'supplier' | 'retur' | 'rusak'; label: string }
@@ -29,6 +30,7 @@ export default function StokForm({
   const [pending, startTransition] = useTransition()
 
   const unit = units.find((u) => u.id === unitId)
+  const unitOptions = useMemo(() => units.map((u) => ({ value: u.id, label: u.label })), [units])
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -56,12 +58,15 @@ export default function StokForm({
 
       <div className="flex flex-col gap-1">
         <label className={labelCls}>Produk dan satuan</label>
-        <select className={inputCls} value={unitId} onChange={(e) => setUnitId(e.target.value)} disabled={pending}>
-          <option value="">Pilih produk…</option>
-          {units.map((u) => (
-            <option key={u.id} value={u.id}>{u.label}</option>
-          ))}
-        </select>
+        <SearchSelect
+          ariaLabel="Produk dan satuan"
+          options={unitOptions}
+          value={unitId}
+          onChange={setUnitId}
+          placeholder="Pilih produk…"
+          searchPlaceholder="Cari nama produk atau satuan…"
+          disabled={pending}
+        />
         <GalatField msgs={hasil?.errors?.product_unit_id} />
       </div>
 
@@ -69,18 +74,30 @@ export default function StokForm({
         <div className="flex flex-col gap-1">
           <label className={labelCls}>Jumlah</label>
           <input
-            type="number" inputMode="numeric" min={1} step={1}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
             className={`${inputCls} font-mono text-right`}
-            value={qty} onChange={(e) => setQty(e.target.value)} disabled={pending}
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            disabled={pending}
           />
           <GalatField msgs={hasil?.errors?.qty} />
         </div>
         {reasons.length > 1 && (
           <div className="flex flex-col gap-1">
             <label className={labelCls}>Jenis</label>
-            <select className={inputCls} value={reason} onChange={(e) => setReason(e.target.value as ReasonOption['value'])} disabled={pending}>
+            <select
+              className={inputCls}
+              value={reason}
+              onChange={(e) => setReason(e.target.value as ReasonOption['value'])}
+              disabled={pending}
+            >
               {reasons.map((r) => (
-                <option key={r.value} value={r.value}>{r.label}</option>
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
               ))}
             </select>
           </div>
@@ -91,22 +108,37 @@ export default function StokForm({
         <div className="flex flex-col gap-1">
           <label className={labelCls}>Harga beli per {unit?.baseUnit ?? 'satuan dasar'} (Rp)</label>
           <input
-            type="number" inputMode="numeric" min={1} step={1} placeholder="mis. 2500"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
+            placeholder="mis. 2500"
             className={`${inputCls} font-mono text-right`}
-            value={unitCost} onChange={(e) => setUnitCost(e.target.value)} disabled={pending}
+            value={unitCost}
+            onChange={(e) => setUnitCost(e.target.value)}
+            disabled={pending}
           />
-          <p className="text-[12px] text-secondary">Harga per {unit?.baseUnit ?? 'satuan dasar'}, bukan per dus. Dipakai untuk menghitung modal dan laba.</p>
+          <p className="text-[12px] text-secondary">
+            Harga per {unit?.baseUnit ?? 'satuan dasar'}, bukan per dus. Dipakai untuk menghitung modal dan laba.
+          </p>
           <GalatField msgs={hasil?.errors?.unit_cost} />
         </div>
       )}
 
       <div className="flex flex-col gap-1">
         <label className={labelCls}>{noteLabel}</label>
-        <input type="text" maxLength={200} className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} disabled={pending} />
+        <input
+          type="text"
+          maxLength={200}
+          className={inputCls}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          disabled={pending}
+        />
         <GalatField msgs={hasil?.errors?.note} />
       </div>
 
-      <button type="submit" disabled={pending} className={`${btnPrimary} flex items-center justify-center gap-2`}>
+      <button type="submit" disabled={pending} className={`${btnPrimary} flex items-center justify-center gap-2 md:self-start`}>
         {pending && <Loader2 size={16} className="animate-spin" />} {submitLabel}
       </button>
     </form>

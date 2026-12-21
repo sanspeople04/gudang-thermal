@@ -2,14 +2,16 @@ import Link from 'next/link'
 import { AlertCircle } from 'lucide-react'
 import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { NAMA_BULAN, bulanKey, hariIniJakarta, rupiah, tambahHari, tanggal } from '@/lib/format'
+import { ambilDashboardRingkasan } from '@/lib/laporan'
+import { NAMA_BULAN, hariIniJakarta, rupiah, tambahHari, tanggal } from '@/lib/format'
 import TrenChart, { type TrenRow } from '@/components/dashboard/TrenChart'
+import { Pesan } from '@/components/ui'
 
-type SaleRow = { created_at: string; saluran: 'online' | 'offline' | null; total_amount: number }
 type ProductRow = { id: string; name: string; base_unit: string; current_stock: number; min_stock: number }
 type ScheduledRow = {
   id: string
   delivery_date: string
+  note: string | null
   customers: { name: string } | null
   scheduled_order_items: { qty: number; product_units: { unit_name: string; products: { name: string } | null } | null }[]
 }
@@ -21,44 +23,42 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const { akses } = await searchParams
   const supabase = await createClient()
 
-  const hariIni = hariIniJakarta() // YYYY-MM-DD (WIB)
+  const hariIni = hariIniJakarta()
   const [tahun, bulan] = hariIni.split('-').map(Number)
 
-  // Daftar bulan: JUMLAH_BULAN terakhir, berakhir di bulan ini
   const bulanList: { key: string; label: string }[] = []
   for (let i = JUMLAH_BULAN - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(tahun, bulan - 1 - i, 1))
-    bulanList.push({ key: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, label: NAMA_BULAN[d.getUTCMonth()] })
+    bulanList.push({
+      key: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`,
+      label: NAMA_BULAN[d.getUTCMonth()],
+    })
   }
-  const mulai = `${bulanList[0].key}-01T00:00:00+07:00`
 
-  const [produkRes, salesRes, jadwalRes] = await Promise.all([
+  const [ringkasRes, produkRes, jadwalRes] = await Promise.all([
+    ambilDashboardRingkasan(),
     supabase.from('products').select('id, name, base_unit, current_stock, min_stock').eq('is_active', true).order('name'),
-    supabase.from('sales').select('created_at, saluran, total_amount').eq('jenis_transaksi', 'penjualan').is('voided_at', null).gte('created_at', mulai),
     supabase
       .from('scheduled_orders')
-      .select('id, delivery_date, customers(name), scheduled_order_items(qty, product_units(unit_name, products(name)))')
+      .select('id, delivery_date, note, customers(name), scheduled_order_items(qty, product_units(unit_name, products(name)))')
       .lte('delivery_date', tambahHari(hariIni, 7))
       .eq('status', 'terjadwal')
       .order('delivery_date'),
   ])
 
   const produk = (produkRes.data ?? []) as ProductRow[]
-  const sales = (salesRes.data ?? []) as SaleRow[]
   const jadwal = (jadwalRes.data ?? []) as unknown as ScheduledRow[]
+  const ringkas = ringkasRes.data
 
-  // Agregasi per bulan dan saluran (rupiah)
-  const total = new Map<string, { online: number; offline: number }>()
-  bulanList.forEach((b) => total.set(b.key, { online: 0, offline: 0 }))
-  sales.forEach((s) => {
-    const row = total.get(bulanKey(s.created_at))
-    if (row) row[s.saluran === 'online' ? 'online' : 'offline'] += s.total_amount
-  })
+  const trenMap = new Map<string, { online: number; offline: number }>()
+  bulanList.forEach((b) => trenMap.set(b.key, { online: 0, offline: 0 }))
+  for (const row of ringkas?.tren ?? []) {
+    if (trenMap.has(row.ym)) trenMap.set(row.ym, { online: Number(row.online), offline: Number(row.offline) })
+  }
 
-  const data: TrenRow[] = bulanList.map((b) => ({ bulan: b.label, ...total.get(b.key)!, perkiraan: 0 }))
+  const data: TrenRow[] = bulanList.map((b) => ({ bulan: b.label, ...trenMap.get(b.key)!, perkiraan: 0 }))
 
-  // Perkiraan sederhana: rata-rata 3 bulan terakhir yang SUDAH lengkap (tidak termasuk bulan berjalan)
-  const lengkap = bulanList.slice(0, -1).slice(-3).map((b) => total.get(b.key)!)
+  const lengkap = bulanList.slice(0, -1).slice(-3).map((b) => trenMap.get(b.key)!)
   const adaData = lengkap.some((r) => r.online + r.offline > 0)
   if (adaData) {
     const rata = lengkap.reduce((a, r) => a + r.online + r.offline, 0) / lengkap.length
@@ -66,17 +66,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     data.push({ bulan: NAMA_BULAN[next.getUTCMonth()] + '*', online: 0, offline: 0, perkiraan: Math.round(rata) })
   }
 
-  const bulanIni = total.get(bulanList[bulanList.length - 1].key)!
+  const omzetBulanIni = Number(ringkas?.bulan_ini.omzet ?? 0)
+  const transaksiBulanIni = Number(ringkas?.bulan_ini.transaksi ?? 0)
+  const piutangTotal = Number(ringkas?.bulan_ini.piutang_total ?? 0)
+  const piutangJumlah = Number(ringkas?.bulan_ini.piutang_jumlah ?? 0)
+  const jatuhTempoJumlah = Number(ringkas?.bulan_ini.jatuh_tempo_jumlah ?? 0)
+  const piutangList = ringkas?.piutang ?? []
   const menipis = produk.filter((p) => p.min_stock > 0 && p.current_stock <= p.min_stock)
-  const jumlahTransaksiBulanIni = sales.filter((s) => bulanKey(s.created_at) === bulanList[bulanList.length - 1].key).length
 
   return (
     <div className="flex flex-col gap-6">
       {akses === 'ditolak' && (
-        <div className="bg-danger/10 border-l-4 border-danger p-3 flex items-start gap-2 text-danger">
-          <AlertCircle size={16} className="mt-0.5 shrink-0" />
-          <p className="text-[13px] font-medium">Akun Anda tidak punya akses ke halaman tersebut.</p>
-        </div>
+        <Pesan ok={false}>Akun Anda tidak punya akses ke halaman tersebut.</Pesan>
+      )}
+      {ringkasRes.error && (
+        <Pesan ok={false}>Gagal memuat ringkasan dashboard: {ringkasRes.error}. Pastikan supabase/tahap9.sql sudah dijalankan.</Pesan>
       )}
 
       {menipis.length > 0 && (
@@ -85,51 +89,93 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <div className="text-[13px]">
             <p className="font-medium">Stok menipis:</p>
             {menipis.map((p) => (
-              <p key={p.id}>{p.name}: sisa {p.current_stock.toLocaleString('id-ID')} {p.base_unit} (minimum {p.min_stock.toLocaleString('id-ID')})</p>
+              <p key={p.id}>
+                {p.name}: sisa {p.current_stock.toLocaleString('id-ID')} {p.base_unit} (minimum {p.min_stock.toLocaleString('id-ID')})
+              </p>
             ))}
           </div>
         </div>
       )}
 
-      <section className="grid grid-cols-2 gap-3 md:gap-6">
+      <section className="grid grid-cols-2 lg:grid-cols-3 gap-3 md:gap-6">
         <div className="bg-surface border border-divider p-4 border-l-[6px] border-l-accent">
           <p className="font-condensed uppercase text-[12px] tracking-wider text-secondary">Penjualan bulan ini</p>
-          <p className="font-mono text-lg md:text-2xl mt-1">{rupiah(bulanIni.online + bulanIni.offline)}</p>
+          <p className="font-mono text-lg md:text-2xl mt-1">{rupiah(omzetBulanIni)}</p>
         </div>
         <div className="bg-surface border border-divider p-4 border-l-[6px] border-l-primary">
           <p className="font-condensed uppercase text-[12px] tracking-wider text-secondary">Transaksi bulan ini</p>
-          <p className="font-mono text-lg md:text-2xl mt-1">{jumlahTransaksiBulanIni}</p>
+          <p className="font-mono text-lg md:text-2xl mt-1">{transaksiBulanIni}</p>
+        </div>
+        <div className={`bg-surface border border-divider p-4 border-l-[6px] col-span-2 lg:col-span-1 ${jatuhTempoJumlah > 0 ? 'border-l-danger' : 'border-l-primary'}`}>
+          <p className="font-condensed uppercase text-[12px] tracking-wider text-secondary">Piutang belum lunas</p>
+          <p className="font-mono text-lg md:text-2xl mt-1">{rupiah(piutangTotal)}</p>
+          <p className={`text-[12px] mt-0.5 ${jatuhTempoJumlah > 0 ? 'text-danger font-medium' : 'text-secondary'}`}>
+            {piutangJumlah} invoice{jatuhTempoJumlah > 0 ? ` · ${jatuhTempoJumlah} lewat jatuh tempo` : ''}
+          </p>
         </div>
       </section>
 
-      <section className="bg-surface border border-divider">
-        <div className="bg-accent/10 border-b border-divider p-4 flex justify-between items-center">
-          <h2 className="font-condensed uppercase text-[16px] tracking-wider">Pesanan Terjadwal (7 hari ke depan)</h2>
-          <Link href="/jadwal" className="text-[12px] font-condensed uppercase underline inline-flex items-center min-h-11 pl-2">Kelola jadwal</Link>
-        </div>
-        {jadwal.length === 0 ? (
-          <p className="p-4 text-[14px] text-secondary">Tidak ada pesanan terjadwal dalam 7 hari ke depan.</p>
-        ) : (
-          jadwal.map((j) => {
-            const telat = j.delivery_date < hariIni
-            const hariItu = j.delivery_date === hariIni
-            return (
-              <div key={j.id} className={`p-4 border-l-[6px] m-4 bg-page ${telat ? 'border-danger' : hariItu ? 'border-accent' : 'border-primary'}`}>
-                <div className="flex justify-between gap-3 flex-wrap">
-                  <p className="font-bold text-[15px]">{j.customers?.name ?? '-'}</p>
-                  <p className={`font-condensed uppercase text-[12px] tracking-wider ${telat ? 'text-danger' : ''}`}>
-                    {telat ? 'Terlambat · ' : hariItu ? 'Hari ini · ' : ''}{tanggal(j.delivery_date)}
-                  </p>
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-surface border border-divider">
+          <div className="bg-accent/10 border-b border-divider p-4 flex justify-between items-center">
+            <h2 className="font-condensed uppercase text-[15px] tracking-wider">Pesanan Terjadwal (7 hari ke depan)</h2>
+            <Link href="/jadwal" className="text-[12px] font-condensed uppercase underline inline-flex items-center min-h-11 pl-2">Kelola jadwal</Link>
+          </div>
+          {jadwal.length === 0 ? (
+            <p className="p-4 text-[14px] text-secondary">Tidak ada pesanan terjadwal dalam 7 hari ke depan.</p>
+          ) : (
+            jadwal.map((j) => {
+              const telat = j.delivery_date < hariIni
+              const hariItu = j.delivery_date === hariIni
+              return (
+                <div key={j.id} className={`p-4 border-l-[6px] m-4 bg-page ${telat ? 'border-danger' : hariItu ? 'border-accent' : 'border-primary'}`}>
+                  <div className="flex justify-between gap-3 flex-wrap">
+                    <p className="font-bold text-[15px]">{j.customers?.name ?? '-'}</p>
+                    <p className={`font-condensed uppercase text-[12px] tracking-wider ${telat ? 'text-danger' : ''}`}>
+                      {telat ? 'Terlambat · ' : hariItu ? 'Hari ini · ' : ''}{tanggal(j.delivery_date)}
+                    </p>
+                  </div>
+                  {j.scheduled_order_items.map((it, idx) => (
+                    <p key={idx} className="text-secondary text-[13px]">
+                      {it.product_units?.products?.name} ({it.qty} {it.product_units?.unit_name})
+                    </p>
+                  ))}
+                  {j.note && <p className="text-[12px] text-primary mt-1 italic">Catatan: {j.note}</p>}
                 </div>
-                {j.scheduled_order_items.map((it, idx) => (
-                  <p key={idx} className="text-secondary text-[13px]">
-                    {it.product_units?.products?.name} ({it.qty} {it.product_units?.unit_name})
-                  </p>
-                ))}
-              </div>
-            )
-          })
-        )}
+              )
+            })
+          )}
+        </div>
+
+        <div className="bg-surface border border-divider">
+          <div className="border-b border-divider p-4 flex justify-between items-center">
+            <h2 className="font-condensed uppercase text-[15px] tracking-wider">Tagihan Belum Lunas</h2>
+            <Link href="/arsip?tab=dokumen&status=belum_lunas&jenis=invoice" className="text-[12px] font-condensed uppercase underline inline-flex items-center min-h-11 pl-2">Lihat semua</Link>
+          </div>
+          {piutangList.length === 0 ? (
+            <p className="p-4 text-[14px] text-secondary">Semua invoice sudah lunas atau belum ada tagihan.</p>
+          ) : (
+            <div className="divide-y divide-divider/50">
+              {piutangList.map((u) => (
+                <div key={u.id} className="p-4 flex justify-between items-start gap-3">
+                  <div className="min-w-0">
+                    <p className="font-mono text-[13px] font-medium">{u.doc_number}</p>
+                    <p className="text-[13px]">{u.customer_name ?? '-'}</p>
+                    <p className={`text-[11px] mt-0.5 ${u.is_overdue ? 'text-danger font-medium' : 'text-secondary'}`}>
+                      {u.due_date ? (u.is_overdue ? `Lewat jatuh tempo (${tanggal(u.due_date)})` : `Jatuh tempo ${tanggal(u.due_date)}`) : tanggal(u.date)}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-mono text-[14px] font-semibold">{rupiah(u.total)}</p>
+                    <span className="inline-block border border-divider bg-page px-1.5 py-0.5 text-[10px] font-condensed uppercase mt-1">
+                      {u.status}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -155,7 +201,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </thead>
               <tbody>
                 {produk.length === 0 && (
-                  <tr><td colSpan={2} className="py-3 text-[14px] text-secondary">Belum ada produk.</td></tr>
+                  <tr><td colSpan={2} className="py-3 text-[14px] text-secondary">Belum ada produk. Owner dapat menambahkan di menu Produk.</td></tr>
                 )}
                 {produk.map((p) => (
                   <tr key={p.id} className="border-b border-divider/50">

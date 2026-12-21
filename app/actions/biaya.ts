@@ -22,14 +22,41 @@ export async function tambahBiayaAction(input: unknown): Promise<AksiHasil> {
 
   const supabase = await createClient()
   const { error } = await supabase.from('expenses').insert({
-    tanggal: p.data.tanggal, kategori: p.data.kategori, keterangan: p.data.keterangan || null,
-    jumlah: p.data.jumlah, created_by: user.id,
+    tanggal: p.data.tanggal,
+    kategori: p.data.kategori,
+    keterangan: p.data.keterangan || null,
+    jumlah: p.data.jumlah,
+    created_by: user.id,
   })
   if (error) return { ok: false, message: error.message }
 
   revalidatePath('/biaya')
   revalidatePath('/laporan')
   return { ok: true, message: 'Biaya dicatat.' }
+}
+
+const ubahSchema = schema.extend({ id: z.guid() })
+
+export async function ubahBiayaAction(input: unknown): Promise<AksiHasil> {
+  if (!(await assertRole(['owner']))) return { ok: false, message: 'Hanya owner yang boleh mengubah biaya.' }
+  const p = ubahSchema.safeParse(input)
+  if (!p.success) return { ok: false, message: 'Periksa kembali isian biaya.', errors: z.flattenError(p.error).fieldErrors }
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('expenses')
+    .update({
+      tanggal: p.data.tanggal,
+      kategori: p.data.kategori,
+      keterangan: p.data.keterangan || null,
+      jumlah: p.data.jumlah,
+    })
+    .eq('id', p.data.id)
+  if (error) return { ok: false, message: error.message }
+
+  revalidatePath('/biaya')
+  revalidatePath('/laporan')
+  return { ok: true, message: 'Biaya diperbarui.' }
 }
 
 export async function hapusBiayaAction(input: unknown): Promise<AksiHasil> {

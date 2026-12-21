@@ -5,8 +5,9 @@ import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import FormPelanggan from '@/components/pelanggan/FormPelanggan'
 import DiskonForm, { type DiskonRow } from '@/components/pelanggan/DiskonForm'
+import HapusPelanggan from '@/components/pelanggan/HapusPelanggan'
 
-type UnitRow = { id: string; unit_name: string; sell_price: number; products: { name: string; is_active: boolean } | null }
+type UnitRow = { id: string; unit_name: string; sell_price: number; is_active: boolean; products: { name: string; is_active: boolean } | null }
 
 export default async function UbahPelangganPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireRole(['owner', 'admin'])
@@ -19,7 +20,7 @@ export default async function UbahPelangganPage({ params }: { params: Promise<{ 
   let diskonRows: DiskonRow[] = []
   if (user.role === 'owner') {
     const [unitRes, discRes] = await Promise.all([
-      supabase.from('product_units').select('id, unit_name, sell_price, products(name, is_active)'),
+      supabase.from('product_units').select('id, unit_name, sell_price, is_active, products(name, is_active)').eq('is_active', true),
       supabase.from('customer_product_discounts').select('product_unit_id, discount_amount').eq('customer_id', id),
     ])
     const disc = new Map(((discRes.data ?? []) as { product_unit_id: string; discount_amount: number }[]).map((d) => [d.product_unit_id, d.discount_amount]))
@@ -31,9 +32,14 @@ export default async function UbahPelangganPage({ params }: { params: Promise<{ 
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
-      <div className="border-b border-divider pb-4">
-        <Link href="/pelanggan" className="text-[12px] font-condensed uppercase tracking-wider inline-flex items-center gap-1 min-h-11 -ml-1 px-1 text-secondary hover:text-primary"><ArrowLeft size={14} /> Kembali</Link>
-        <h2 className="font-condensed uppercase text-2xl tracking-wider">{c.name}</h2>
+      <div className="border-b border-divider pb-4 flex items-end justify-between gap-3 flex-wrap">
+        <div>
+          <Link href="/pelanggan" className="text-[12px] font-condensed uppercase tracking-wider inline-flex items-center gap-1 min-h-11 -ml-1 px-1 text-secondary hover:text-primary">
+            <ArrowLeft size={14} /> Kembali
+          </Link>
+          <h2 className="font-condensed uppercase text-2xl tracking-wider">{c.name}</h2>
+        </div>
+        {user.role === 'owner' && <HapusPelanggan id={c.id} redirectToList />}
       </div>
 
       <section className="bg-surface border border-divider p-4 md:p-6">

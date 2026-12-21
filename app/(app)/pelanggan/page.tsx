@@ -6,29 +6,43 @@ import { bersihkanCari } from '@/lib/format'
 import { tampilWa } from '@/lib/phone'
 import FormPelanggan from '@/components/pelanggan/FormPelanggan'
 import ToggleAktif from '@/components/pelanggan/ToggleAktif'
+import HapusPelanggan from '@/components/pelanggan/HapusPelanggan'
+import Pagination from '@/components/Pagination'
 import type { DiskonRow } from '@/components/pelanggan/DiskonInputs'
 import { Tabel, Baris, Sel, Kosong } from '@/components/tabel'
 
 type Row = { id: string; name: string; contact: string | null; address: string | null; is_active: boolean }
-type UnitRow = { id: string; unit_name: string; sell_price: number; products: { name: string; is_active: boolean } | null }
+type UnitRow = { id: string; unit_name: string; sell_price: number; is_active: boolean; products: { name: string; is_active: boolean } | null }
 
-export default async function PelangganPage({ searchParams }: { searchParams: Promise<{ q?: string; nonaktif?: string }> }) {
+const UKURAN = 25
+
+export default async function PelangganPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; nonaktif?: string; page?: string }>
+}) {
   const user = await requireRole(['owner', 'admin'])
   const sp = await searchParams
   const q = bersihkanCari(sp.q)
   const tampilNonaktif = sp.nonaktif === '1'
+  const page = Math.max(1, Math.floor(Number(sp.page)) || 1)
+  const from = (page - 1) * UKURAN
+  const to = from + UKURAN - 1
 
   const supabase = await createClient()
-  let query = supabase.from('customers').select('id, name, contact, address, is_active').order('name').limit(200)
+  let query = supabase.from('customers').select('id, name, contact, address, is_active', { count: 'exact' }).order('name')
   if (!tampilNonaktif) query = query.eq('is_active', true)
   if (q) query = query.ilike('name', `%${q}%`)
-  const { data } = await query
+  const { data, count } = await query.range(from, to)
   const rows = (data ?? []) as Row[]
+  const total = count ?? 0
 
-  // Aturan diskon hanya untuk owner: daftar satuan produk aktif beserta harga jualnya
   let diskonRows: DiskonRow[] | undefined
   if (user.role === 'owner') {
-    const { data: u } = await supabase.from('product_units').select('id, unit_name, sell_price, products(name, is_active)')
+    const { data: u } = await supabase
+      .from('product_units')
+      .select('id, unit_name, sell_price, is_active, products(name, is_active)')
+      .eq('is_active', true)
     diskonRows = ((u ?? []) as unknown as UnitRow[])
       .filter((x) => x.products?.is_active)
       .map((x) => ({ unitId: x.id, label: `${x.products!.name} (${x.unit_name})`, price: x.sell_price, amount: 0 }))
@@ -73,6 +87,7 @@ export default async function PelangganPage({ searchParams }: { searchParams: Pr
                   <div className="flex gap-2 items-start flex-wrap">
                     <Link href={`/pelanggan/${c.id}`} className="border border-primary px-2 py-1 text-[11px] font-condensed uppercase tracking-wider hover:bg-primary hover:text-page">Ubah</Link>
                     <ToggleAktif id={c.id} aktif={c.is_active} />
+                    {user.role === 'owner' && <HapusPelanggan id={c.id} />}
                   </div>
                 </Sel>
               </Baris>
@@ -80,6 +95,14 @@ export default async function PelangganPage({ searchParams }: { searchParams: Pr
           </Tabel>
         </div>
       </section>
+
+      <Pagination
+        basePath="/pelanggan"
+        page={page}
+        total={total}
+        size={UKURAN}
+        params={{ q: q || undefined, nonaktif: tampilNonaktif ? '1' : undefined }}
+      />
     </div>
   )
 }

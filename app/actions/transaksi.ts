@@ -10,13 +10,6 @@ import { createSaleSchema } from '@/lib/validations/sales'
 import { buatPdfDokumen } from '@/lib/pdf/generate'
 import type { AksiHasil } from '@/lib/types'
 
-/**
- * Menyimpan penjualan/sampel. Harga, diskon, total, pemotongan stok, dan nomor dokumen
- * dihitung di database (fungsi create_sale) dalam SATU transaksi: gagal satu, gagal semua.
- * Untuk PENJUALAN, database membuat INVOICE dan FAKTUR sekaligus, lalu PDF keduanya dibuat di sini.
- * Kegagalan PDF tidak membatalkan transaksi: dokumen berstatus "gagal dibuat" dan bisa dibuat ulang dari Arsip.
- * Sampel tidak menghasilkan dokumen.
- */
 export async function buatTransaksiAction(input: unknown): Promise<AksiHasil> {
   const user = await assertRole(['owner', 'admin'])
   if (!user) return { ok: false, message: 'Sesi berakhir atau akun tidak punya akses.' }
@@ -27,6 +20,15 @@ export async function buatTransaksiAction(input: unknown): Promise<AksiHasil> {
   }
   const d = parsed.data
   const penjualan = d.jenis_transaksi === 'penjualan'
+  const isOwner = user.role === 'owner'
+
+  const itemsPayload = d.items.map((i) => ({
+    product_unit_id: i.product_unit_id,
+    qty: i.qty,
+    ...(isOwner && i.override_discount !== undefined
+      ? { override_discount: i.override_discount, override_reason: i.override_reason || null }
+      : {}),
+  }))
 
   const supabase = await createClient()
   const { data: saleId, error } = await supabase.rpc('create_sale', {
@@ -34,8 +36,8 @@ export async function buatTransaksiAction(input: unknown): Promise<AksiHasil> {
     p_jenis: d.jenis_transaksi,
     p_saluran: d.jenis_transaksi === 'sampel' ? null : d.saluran,
     p_catatan: d.catatan_saluran?.trim() || null,
-    p_items: d.items.map((i) => ({ product_unit_id: i.product_unit_id, qty: i.qty })),
-    p_series: d.jenis_transaksi === 'penjualan' ? normalisasiSeri(d.series) : null,
+    p_items: itemsPayload,
+    p_series: penjualan ? normalisasiSeri(d.series) : null,
   })
 
   if (error) return { ok: false, message: error.message }
