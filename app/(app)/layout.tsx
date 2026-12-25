@@ -11,6 +11,7 @@ const MENUS: (NavItem & { roles: Role[] })[] = [
   { href: '/jadwal', label: 'Jadwal Kirim', icon: 'jadwal', roles: ['owner', 'admin'] },
   { href: '/stok-masuk', label: 'Stok Masuk', icon: 'masuk', roles: ['owner', 'admin'] },
   { href: '/transaksi', label: 'Stok Keluar', icon: 'keluar', roles: ['owner', 'admin'] },
+  { href: '/shopee', label: 'Shopee', icon: 'shopee', roles: ['owner', 'admin'] },
   { href: '/pelanggan', label: 'Pelanggan', icon: 'pelanggan', roles: ['owner', 'admin'] },
   { href: '/produk', label: 'Produk', icon: 'produk', roles: ['owner'] },
   { href: '/arsip', label: 'Arsip', icon: 'arsip', roles: ['owner', 'admin'] },

@@ -1,6 +1,6 @@
 -- =====================================================================
 -- RESET DATA BERSIH (SIAP PAKAI PRODUKSI)
--- Jalankan SEKALI di Supabase SQL Editor SETELAH tahap9.sql.
+-- Jalankan SEKALI di Supabase SQL Editor SETELAH tahap9.sql / tahap10_shopee.sql.
 --
 -- YANG DIHAPUS (kembali 0 / kosong):
 --   - Semua transaksi penjualan & sampel (sales, sale_items)
@@ -10,16 +10,17 @@
 --   - Semua biaya operasional (expenses)
 --   - Semua pelanggan & diskon khusus (customers, customer_product_discounts)
 --   - Semua produk & satuan dummy (products, product_units)
---   - Nomor urut dokumen direset ke 0 (JAGAT & SPPG mulai dari 0001 lagi)
+--   - Log sinkronisasi & mapping SKU dummy Shopee (jika tahap10 sudah dijalankan)
+--   - Nomor urut dokumen direset ke 0 (JAGAT, SPPG, SHOPEE mulai dari 0001)
 --
 -- YANG DIPERTAHANKAN (AMAN):
---   - Akun login & role (auth.users, profiles) -> tidak perlu buat akun ulang!
---   - Pengaturan usaha (business_settings) -> bisa langsung diedit di menu Pengaturan.
+--   - Akun login & role (auth.users, profiles)
+--   - Pengaturan usaha (business_settings)
+--   - Token OAuth Shopee (shopee_tokens) jika sudah dihubungkan
 -- =====================================================================
 
 BEGIN;
 
--- 1. Hapus semua data transaksi, dokumen, riwayat stok, jadwal, dan biaya
 TRUNCATE TABLE
     wa_logs,
     documents,
@@ -32,10 +33,16 @@ TRUNCATE TABLE
     document_sequences
 RESTART IDENTITY CASCADE;
 
--- 2. Hapus semua master dummy (pelanggan, diskon, produk, satuan)
---    CATATAN: Jika Anda ingin MEMPERTAHANKAN daftar produk & pelanggan asli dan
---    HANYA menghapus laporan/transaksi, beri komentar (--) pada 5 baris di bawah
---    dan jalankan UPDATE products SET current_stock = 0; sebagai gantinya.
+DO $$
+BEGIN
+    IF to_regclass('public.shopee_sync_logs') IS NOT NULL THEN
+        EXECUTE 'TRUNCATE TABLE public.shopee_sync_logs RESTART IDENTITY CASCADE';
+    END IF;
+    IF to_regclass('public.shopee_sku_mappings') IS NOT NULL THEN
+        EXECUTE 'TRUNCATE TABLE public.shopee_sku_mappings RESTART IDENTITY CASCADE';
+    END IF;
+END $$;
+
 TRUNCATE TABLE
     customer_product_discounts,
     product_units,
@@ -43,11 +50,8 @@ TRUNCATE TABLE
     customers
 RESTART IDENTITY CASCADE;
 
--- 3. Reset penghitung seri dokumen ke awal (mulai dari 0001)
 DELETE FROM doc_series_list;
 INSERT INTO doc_series_list (name, last_number, epoch)
-VALUES ('JAGAT', 0, 1), ('SPPG', 0, 1);
+VALUES ('JAGAT', 0, 1), ('SPPG', 0, 1), ('SHOPEE', 0, 1);
 
 COMMIT;
-
--- Selesai! Opsional: hapus juga file PDF uji coba di Supabase Storage -> bucket "documents" secara manual lewat menu Storage.

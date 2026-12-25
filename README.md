@@ -1,25 +1,23 @@
-# Gudang Thermal — Sistem Inventaris, POS & Laporan Keuangan
+# Gudang Thermal — Sistem Inventaris, POS, Integrasi Shopee & Laporan Keuangan
 
-Aplikasi manajemen gudang, transaksi keluar/masuk, jadwal kirim, invoice & faktur PDF otomatis, kirim WhatsApp (Fonnte), stock opname, kartu stok, dan laporan laba rugi.
+Aplikasi manajemen gudang, transaksi keluar/masuk, jadwal kirim, integrasi Shopee Open Platform API v2, invoice & faktur PDF otomatis, kirim WhatsApp (Fonnte), stock opname, kartu stok, dan laporan laba rugi.
 
 ## Urutan Pemasangan & Mengosongkan Data (Siap Pakai)
 
 ### 1. Jalankan SQL di Supabase SQL Editor
 Buka **Supabase -> SQL Editor -> New query**:
-1. Jalankan **`supabase/tahap9.sql`** (mengupgrade database yang sudah punya `tahap3` s/d `tahap8`).
-   > Jika membuat database Supabase **benar-benar baru dari nol**, jalankan berurutan: `schema_awal.sql` -> `tahap3.sql` -> `tahap4.sql` -> `tahap5.sql` -> `tahap6.sql` -> `tahap7.sql` -> `tahap8.sql` -> `tahap9.sql`.
-2. Jalankan **`supabase/reset_data_bersih.sql`** untuk menghapus seluruh data uji coba (laporan, transaksi, dokumen, riwayat stok, jadwal, biaya, produk & pelanggan dummy) sehingga aplikasi mulai bersih dari 0, **tanpa menghapus akun login (`profiles`) dan pengaturan usaha (`business_settings`)**.
-3. (Opsional) Hapus file PDF lama di **Supabase -> Storage -> bucket `documents`**.
+1. Jika belum menjalankan `tahap9.sql`, jalankan `ALTER TYPE stock_reason ADD VALUE IF NOT EXISTS 'opname';` dulu lalu jalankan **`supabase/tahap9.sql`**.
+2. Jalankan **`supabase/tahap10_shopee.sql`** untuk memasang tabel & fungsi integrasi Shopee.
+3. *(Opsional jika ingin mengosongkan data uji coba)* Jalankan **`supabase/reset_data_bersih.sql`**.
+4. *(Jika membuat database benar-benar baru dari nol)* Jalankan berurutan: `schema_awal.sql` -> `tahap3.sql` -> ... -> `tahap9.sql` -> `tahap10_shopee.sql`.
 
-### 2. Ekstrak Kode
-- Ekstrak isi file ZIP ini menimpa folder proyek lokal Anda (agar `assets/fonts/*.ttf`, `app/favicon.ico`, `.env.local`, dan `node_modules` tetap terjaga).
-- Hapus 2 file lama yang sudah tidak dipakai jika masih ada di folder proyek Anda:
-  - `components/pdf/invoicepdf.tsx`
-  - `app/api/laporan/csv/route.ts`
+### 2. Konfigurasi Environment
+Lihat file **`.env.example`** untuk daftar lengkap variabel Supabase, Fonnte, dan Shopee (`SHOPEE_ENV=mock` aktif secara bawaan agar langsung bisa simulasi).
+Panduan lengkap pendaftaran & pemasangan API Shopee tersedia di **`SHOPEE_INTEGRATION.md`**.
 
 ### 3. Jalankan Lokal / Deploy ke Vercel
 ```bash
 npm install
+npm run build
 npm run dev
 ```
-Untuk deploy produksi, commit & push ke GitHub (Vercel akan build otomatis).

@@ -2,13 +2,27 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, Calendar, PackagePlus, ShoppingCart, Archive, Users, Contact, Package, ChartColumn, Wallet, Settings } from 'lucide-react'
+import {
+  LayoutDashboard,
+  Calendar,
+  PackagePlus,
+  ShoppingCart,
+  Store,
+  Archive,
+  Users,
+  Contact,
+  Package,
+  ChartColumn,
+  Wallet,
+  Settings,
+} from 'lucide-react'
 
 const ICONS = {
   dashboard: LayoutDashboard,
   jadwal: Calendar,
   masuk: PackagePlus,
   keluar: ShoppingCart,
+  shopee: Store,
   arsip: Archive,
   pengguna: Users,
   pelanggan: Contact,
